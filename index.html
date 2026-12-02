@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catatan Keuangan</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1d2330;--mut:#6b7385;--bd:#e2e5ec;--in:#14804a;--out:#c0392b;--ac:#2f5bea}
+@media(prefers-color-scheme:dark){:root{--bg:#14171d;--card:#1d222b;--tx:#e9ecf2;--mut:#9aa3b5;--bd:#2d3441;--in:#4cc38a;--out:#ff7b6b;--ac:#6c8cff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px system-ui,sans-serif;padding:16px}
+main{max-width:640px;margin:auto}
+h1{font-size:20px;margin:0 0 12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:14px}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.sum div{text-align:center}.sum small{color:var(--mut);display:block}.sum b{font-size:16px}
+.in{color:var(--in)}.out{color:var(--out)}
+label{display:block;font-size:12px;color:var(--mut);margin:8px 0 3px}
+input,select,button{width:100%;padding:10px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:inherit}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{background:var(--ac);color:#fff;border:0;margin-top:12px;font-weight:600;cursor:pointer}
+button:disabled{opacity:.6}
+.tx{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--bd)}
+.tx:last-child{border:0}.tx small{color:var(--mut);display:block}
+#msg{font-size:13px;margin-top:8px;min-height:18px}
+</style>
+</head>
+<body>
+<main>
+<h1>Catatan Keuangan</h1>
+
+<div class="card">
+  <label>Bulan</label><select id="bulan"></select>
+  <div class="sum" style="margin-top:12px">
+    <div><small>Pemasukan</small><b class="in" id="sIn">-</b></div>
+    <div><small>Pengeluaran</small><b class="out" id="sOut">-</b></div>
+    <div><small>Saldo</small><b id="sSaldo">-</b></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="row">
+    <div><label>Tanggal</label><input type="date" id="tgl"></div>
+    <div><label>Tipe</label><select id="tipe"><option>Pengeluaran</option><option>Pemasukan</option></select></div>
+  </div>
+  <div class="row">
+    <div><label>Kategori</label><input id="kat" list="kats" placeholder="Makan, Gaji, ..."></div>
+    <div><label>Jumlah (Rp)</label><input id="jml" type="number" inputmode="numeric" min="0" placeholder="25000"></div>
+  </div>
+  <label>Sumber dana (dari mana)</label><input id="sumber" list="sumbers" placeholder="Dana, SeaBank, ...">
+  <datalist id="sumbers"><option>Dana</option><option>SeaBank</option><option>BCA</option><option>GoPay</option><option>OVO</option><option>Tunai</option></datalist>
+  <datalist id="kats"><option>Makan</option><option>Transport</option><option>Belanja</option><option>Tagihan</option><option>Gaji</option><option>Lainnya</option></datalist>
+  <label>Catatan</label><input id="cat">
+  <button id="btn">Simpan</button>
+  <div id="msg"></div>
+</div>
+
+<div class="card"><b>Transaksi</b><div id="list"></div></div>
+</main>
+
+<script>
+// ISI DUA BARIS INI
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzWNirev_GwoZ-1dx-mSZ9G06b-ip9n_MqA4crL38T4dvNaKv7VpXY3ChZZQGaSMTgU/exec";
+const TOKEN = "Kelola_pengeluaran";
+
+const $ = id => document.getElementById(id);
+const rp = n => "Rp" + Number(n||0).toLocaleString("id-ID");
+let data = {rekap:[], transaksi:[]};
+
+$("tgl").value = new Date().toLocaleDateString("sv-SE");
+
+function render(){
+  const b = $("bulan").value;
+  const r = data.rekap.find(x => x.bulan === b) || {masuk:0,keluar:0,saldo:0};
+  $("sIn").textContent = rp(r.masuk);
+  $("sOut").textContent = rp(r.keluar);
+  $("sSaldo").textContent = rp(r.saldo);
+  const items = data.transaksi.filter(t => t.tanggal.startsWith(b));
+  $("list").innerHTML = items.length ? items.map(t =>
+    `<div class="tx"><div>${t.kategori||"-"}<small>${t.tanggal}${t.sumber?" · "+t.sumber:""}${t.catatan?" · "+t.catatan:""}</small></div>
+     <b class="${t.tipe==="Pemasukan"?"in":"out"}">${t.tipe==="Pemasukan"?"+":"-"}${rp(t.jumlah)}</b></div>`
+  ).join("") : '<p style="color:var(--mut)">Belum ada transaksi.</p>';
+}
+
+async function load(){
+  try{
+    const res = await fetch(`${SCRIPT_URL}?token=${encodeURIComponent(TOKEN)}`);
+    const d = await res.json();
+    if(d.error) throw new Error(d.error);
+    data = d;
+    const now = new Date().toLocaleDateString("sv-SE").slice(0,7);
+    const cur = $("bulan").value || now;
+    $("bulan").innerHTML = d.rekap.map(r=>`<option>${r.bulan}</option>`).join("");
+    $("bulan").value = cur;
+    render();
+  }catch(e){ $("msg").textContent = "Gagal memuat: " + e.message; }
+}
+
+$("bulan").onchange = render;
+
+$("btn").onclick = async () => {
+  const body = {token:TOKEN, tanggal:$("tgl").value, tipe:$("tipe").value,
+    kategori:$("kat").value.trim(), sumber:$("sumber").value.trim(), jumlah:Number($("jml").value), catatan:$("cat").value.trim()};
+  if(!body.tanggal || !body.jumlah){ $("msg").textContent = "Tanggal dan jumlah wajib diisi."; return; }
+  $("btn").disabled = true; $("msg").textContent = "Menyimpan...";
+  try{
+    const res = await fetch(SCRIPT_URL, {method:"POST", body:JSON.stringify(body)});
+    const d = await res.json();
+    if(d.error) throw new Error(d.error);
+    $("jml").value = ""; $("cat").value = "";
+    $("bulan").value = body.tanggal.slice(0,7);
+    $("msg").textContent = "Tersimpan ✓";
+    await load();
+  }catch(e){ $("msg").textContent = "Gagal menyimpan: " + e.message; }
+  $("btn").disabled = false;
+};
+
+load();
+</script>
+</body>
+</html>
